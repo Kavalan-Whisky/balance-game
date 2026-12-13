@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平衡感遊戲 Balance Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:radial-gradient(1000px 520px at 50% -10%,#1d3a5f,#0a1220 62%);color:#eef4ff;min-height:100vh}
+header{padding:24px 16px 4px;text-align:center}h1{margin:0;font-size:clamp(26px,6vw,42px)}h1 span{color:#38bdf8}
+.sub{color:#a9c2e0;margin:8px auto;max-width:760px;line-height:1.65}
+main{max-width:900px;margin:auto;padding:12px}
+.card{background:#101e33ee;border:1px solid #24466e;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 8px 30px #0007}
+.card h2{margin:0 0 12px;font-size:18px;color:#7dd3fc}
+button,select{background:#173154;color:#fff;border:1px solid #2f5b8f;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer;min-height:44px}
+button:hover{background:#1f4070}button.on{background:#38bdf8;color:#082f49;border-color:#38bdf8;font-weight:800}
+button.primary{background:#0284c7;border-color:#38bdf8;font-weight:800;font-size:17px;padding:12px 22px}
+.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.level{text-align:left;line-height:1.5}.level b{display:block;font-size:16px}.level small{opacity:.8}
+#stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid #24466e;background:linear-gradient(#0e2a4a,#123a63 55%,#0a1a30)}
+canvas{width:100%;height:min(58vw,380px);display:block;touch-action:none;cursor:ew-resize}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#06101ecc;text-align:center;padding:16px}
+#overlay[hidden]{display:none}#overlay .big{font-size:clamp(24px,6vw,38px);font-weight:900}
+.hud{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.stat{background:#0d1c31;border:1px solid #24466e;border-radius:12px;padding:10px;text-align:center}
+.stat .v{font-size:26px;font-weight:900;color:#7dd3fc}.stat .k{font-size:13px;color:#a9c2e0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+#tiltWrap{background:#0d1c31;border:1px solid #24466e;border-radius:12px;padding:12px}
+#tiltTrack{position:relative;height:22px;background:linear-gradient(90deg,#ef4444,#facc15 30%,#22c55e 50%,#facc15 70%,#ef4444);border-radius:999px;overflow:visible}
+#tiltNeedle{position:absolute;top:-4px;left:50%;width:6px;height:30px;background:#fff;border:2px solid #082f49;border-radius:3px;transform:translateX(-50%)}
+#tiltText{font-weight:800}#tiltText.danger{color:#fca5a5}
+#gyroMsg{color:#fde68a;min-height:22px;line-height:1.6}
+#status{color:#bae6fd;min-height:22px;line-height:1.6}
+.keys{display:flex;gap:10px}.keys button{flex:1;font-size:22px;padding:14px}
+.warn{background:#2a2110;border:1px solid #a16207;border-radius:12px;padding:12px;line-height:1.7;color:#fde68a}
+footer{max-width:900px;margin:auto;padding:8px 16px 36px;color:#7d97b8;font-size:13px;line-height:1.75}
+kbd{background:#0d1c31;border:1px solid #2f5b8f;border-bottom-width:3px;border-radius:6px;padding:1px 7px}
+</style></head><body>
+<header><h1>⚖️ 平衡感遊戲 <span>Balance Game</span></h1>
+<p class="sub">橫樑像倒立擺一樣越傾越倒，小球也會往低處滾。用滑鼠、手指拖曳、方向鍵，或手機陀螺儀傾斜手機，把小球留在樑上越久越好。小心陣風！</p></header>
+<main>
+<section class="card"><h2>🎚️ 難度（風力與樑寬）</h2><div class="levels" id="levels"></div></section>
+
+<section class="card"><h2>🏄 平衡舞台</h2>
+<div id="stage">
+<canvas id="cv" width="860" height="380" aria-label="平衡遊戲畫面"></canvas>
+<div id="overlay"><div class="big" id="overlayTitle">準備好了嗎？</div>
+<div id="overlayText">左右移動滑鼠／拖曳／按 ← → 來施力平衡，別讓小球掉下去！</div>
+<button class="primary" id="startBtn">▶ 開始遊戲</button></div>
+</div>
+<div class="hud">
+<div class="stat"><div class="v" id="timeV">0.0s</div><div class="k">存活時間</div></div>
+<div class="stat"><div class="v" id="scoreV">0</div><div class="k">分數</div></div>
+<div class="stat"><div class="v" id="bestV">—</div><div class="k">本難度最佳</div></div>
+<div class="stat"><div class="v" id="windV">0.0</div><div class="k">目前風力 →</div></div>
+</div>
+<div id="tiltWrap"><div class="row" style="margin:0 0 8px"><span>傾斜角度</span><span id="tiltText">0.0°</span><span style="color:#a9c2e0">（超過 ±40° 或小球滾出樑端即掉落）</span></div>
+<div id="tiltTrack"><div id="tiltNeedle"></div></div></div>
+<div class="row">
+<button id="restartBtn">↻ 重新開始</button>
+<button id="pauseBtn">⏸ 暫停</button>
+<button id="gyroBtn">📱 啟用陀螺儀</button>
+<button id="calBtn">🎯 校正陀螺儀（目前姿勢＝水平）</button>
+</div>
+<div class="keys"><button id="leftBtn" aria-label="向左施力">◀</button><button id="rightBtn" aria-label="向右施力">▶</button></div>
+<p id="gyroMsg" role="status"></p>
+<p id="status" role="status"></p>
+</section>
+
+<section class="card"><h2>🕹️ 操作方式</h2>
+<p style="line-height:1.8;margin:0">
+🖱️ <b>滑鼠</b>：在舞台上左右移動，游標越偏離中心、施力越大。<br>
+👆 <b>觸控</b>：手指在舞台上左右拖曳（或按住下方 ◀ ▶ 按鈕）。<br>
+⌨️ <b>鍵盤</b>：<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> 施力，<kbd>空白鍵</kbd> 開始／暫停。<br>
+📱 <b>陀螺儀</b>：按「啟用陀螺儀」後左右傾斜手機（iOS 需授權）；先用平常握持姿勢按「校正」把該姿勢設為水平。</p></section>
+
+<section class="card warn"><h2 style="color:#fde68a">⚠️ 安全提醒</h2>
+<p style="margin:0;line-height:1.75">本遊戲是螢幕上的平衡模擬，<b>不需要真的站上任何東西</b>。使用陀螺儀時請坐穩或站穩、握好手機，留意周遭環境，避免邊走邊玩。若感到頭暈或不適，請立即停止並休息。</p></section>
+</main>
+<footer>
+<p>免責聲明：本網站僅供教育與娛樂用途，物理模型為簡化的倒立擺近似，不代表真實平衡訓練效果，亦非醫療建議。若有平衡功能、眩暈或前庭系統相關困擾，請諮詢專業醫療人員。運動安全提醒：請勿模仿遊戲在真實橫樑或高處練習平衡；進行任何平衡運動前請評估自身狀況與環境安全，必要時有人陪同。最佳成績僅儲存在你的瀏覽器（localStorage），不會上傳。</p>
+</footer>
+<script>
+(function(){
+'use strict';
+var clamp=function(v,a,b){return Math.max(a,Math.min(b,v));};
+var FALL_TILT=0.70; /* rad ≈ 40.1° */
+var LEVELS=[
+ {id:'easy',name:'🌱 簡單',desc:'寬樑 · 微風',beamHalf:1.15,windAmp:0.25,instability:1.8,controlGain:4.6,multiplier:1},
+ {id:'normal',name:'🌿 普通',desc:'標準樑 · 陣風',beamHalf:1.00,windAmp:0.55,instability:2.3,controlGain:4.6,multiplier:1.5},
+ {id:'hard',name:'🔥 困難',desc:'窄樑 · 強陣風',beamHalf:0.82,windAmp:0.95,instability:2.9,controlGain:4.8,multiplier:2.2},
+ {id:'expert',name:'💀 專家',desc:'極窄樑 · 狂風',beamHalf:0.68,windAmp:1.40,instability:3.5,controlGain:5.0,multiplier:3.2}
+];
+function levelById(id){for(var i=0;i<LEVELS.length;i++)if(LEVELS[i].id===id)return LEVELS[i];return LEVELS[1];}
+/* Deterministic wind (torque) at time t: layered sines + gust envelope.
+   Pure and bounded: |windAt| <= level.windAmp. */
+function windAt(t,level){
+ var amp=(level&&level.windAmp)||0;
+ if(!amp)return 0;
+ var gust=Math.pow(Math.max(0,Math.sin(0.23*t+1.3)),3)*(Math.sin(0.11*t)>=0?1:-1);
+ var raw=0.55*Math.sin(0.7*t)+0.30*Math.sin(1.7*t+0.8)+1.0*gust;
+ return amp*raw/1.85;
+}
+function createState(level,theta0){
+ return {theta:(theta0==null?0.06:theta0),omega:0,x:0,v:0,time:0,fallen:false,fallReason:null,
+         levelId:(level&&level.id)||'normal'};
+}
+/* Pure physics step: inverted-pendulum-ish beam + rolling ball.
+   state {theta,omega,x,v,time,fallen}; input in [-1,1] (player torque);
+   dt seconds; opts = level-like {beamHalf,instability,controlGain,windAmp}
+   plus optional explicit opts.wind (torque) and opts.damping.
+   Returns a NEW state; never mutates the input state. */
+function stepPhysics(state,input,dt,opts){
+ opts=opts||{};
+ var beamHalf=(opts.beamHalf==null?1:opts.beamHalf);
+ var instability=(opts.instability==null?2.3:opts.instability);
+ var controlGain=(opts.controlGain==null?4.6:opts.controlGain);
+ var damping=(opts.damping==null?0.35:opts.damping);
+ var rollGain=(opts.rollGain==null?3.2:opts.rollGain);
+ var rollDamping=(opts.rollDamping==null?0.25:opts.rollDamping);
+ var u=clamp(+input||0,-1,1);
+ var s={theta:state.theta,omega:state.omega,x:state.x,v:state.v,time:state.time,
+        fallen:!!state.fallen,fallReason:state.fallReason||null,levelId:state.levelId};
+ if(s.fallen||!(dt>0))return s;
+ var steps=Math.max(1,Math.min(240,Math.ceil(dt/0.008)));
+ var h=dt/steps;
+ for(var i=0;i<steps;i++){
+  var wind=(opts.wind==null)?windAt(s.time,opts):opts.wind;
+  /* beam: gravity torque destabilises (sin theta, same sign), player opposes */
+  var alpha=instability*Math.sin(s.theta)-damping*s.omega+controlGain*u+wind;
+  s.omega+=alpha*h;
+  s.theta+=s.omega*h;
+  /* ball rolls downhill along the tilted beam */
+  var a=rollGain*Math.sin(s.theta)-rollDamping*s.v;
+  s.v+=a*h;
+  s.x+=s.v*h;
+  s.time+=h;
+  if(Math.abs(s.theta)>FALL_TILT){s.fallen=true;s.fallReason='tilt';break;}
+  if(Math.abs(s.x)>beamHalf){s.fallen=true;s.fallReason='edge';break;}
+ }
+ return s;
+}
+function scoreFor(time,level){return Math.floor(Math.max(0,time)*10*((level&&level.multiplier)||1));}
+
+/* ---------- persistence (null-guarded) ---------- */
+var BEST_KEY='balance-game-best-v1';
+function loadBest(){
+ try{var raw=window.localStorage&&window.localStorage.getItem(BEST_KEY);
+  var obj=raw?JSON.parse(raw):{};return (obj&&typeof obj==='object')?obj:{};}catch(e){return {};}
+}
+function saveBest(levelId,time,score){
+ var best=loadBest();
+ if(!best[levelId]||score>best[levelId].score)best[levelId]={time:time,score:score};
+ try{if(window.localStorage)window.localStorage.setItem(BEST_KEY,JSON.stringify(best));}catch(e){}
+ return best;
+}
+
+/* ---------- game state ---------- */
+var state={
+ level:LEVELS[1],phys:createState(LEVELS[1]),status:'ready', /* ready|playing|paused|fallen */
+ pointerInput:null,keyInput:0,gyroInput:null,gyroOn:false,calibration:0,lastGamma:null,
+ wind:0,best:loadBest()
+};
+var $=function(id){return document.getElementById(id);};
+var cv=$('cv'),ctx=null;
+try{ctx=cv&&cv.getContext?cv.getContext('2d'):null;}catch(e){ctx=null;}
+
+function effectiveInput(){
+ if(state.keyInput)return state.keyInput;
+ if(state.pointerInput!=null)return state.pointerInput;
+ if(state.gyroOn&&state.gyroInput!=null)return state.gyroInput;
+ return 0;
+}
+function setLevel(id){
+ state.level=levelById(id);
+ var btns=document.querySelectorAll('.level');
+ for(var i=0;i<btns.length;i++)btns[i].classList.toggle('on',btns[i].getAttribute('data-id')===state.level.id);
+ reset('ready');
+ return state.level;
+}
+function reset(status){
+ state.phys=createState(state.level,0.06);
+ state.status=status||'ready';state.wind=0;
+ updateUI();draw();
+}
+function startGame(){
+ var theta0=(Math.random()<0.5?-1:1)*(0.04+Math.random()*0.05);
+ state.phys=createState(state.level,theta0);
+ state.status='playing';state.wind=0;
+ $('overlay').hidden=true;
+ $('status').textContent='遊戲進行中——保持平衡！';
+ updateUI();draw();
+ return state.phys;
+}
+function pauseGame(){
+ if(state.status==='playing'){state.status='paused';$('status').textContent='已暫停。';}
+ else if(state.status==='paused'){state.status='playing';$('status').textContent='繼續遊戲。';}
+ $('pauseBtn').textContent=state.status==='paused'?'▶ 繼續':'⏸ 暫停';
+ return state.status;
+}
+function onFall(){
+ state.status='fallen';
+ var t=state.phys.time,score=scoreFor(t,state.level);
+ state.best=saveBest(state.level.id,Math.round(t*10)/10,score);
+ var reason=state.phys.fallReason==='edge'?'小球滾出樑端了！':'橫樑傾倒了！';
+ $('overlayTitle').textContent='💥 掉下去了！';
+ $('overlayText').textContent=reason+' 存活 '+t.toFixed(1)+' 秒 · 得分 '+score+'（'+state.level.name+'）';
+ $('startBtn').textContent='↻ 再來一次';
+ $('overlay').hidden=false;
+ $('status').textContent=reason;
+ beep(180,0.25);
+ updateUI();
+}
+/* Advance the game by dt seconds (also used by tests). */
+function tick(dt){
+ if(state.status!=='playing')return state.phys;
+ state.wind=windAt(state.phys.time,state.level);
+ state.phys=stepPhysics(state.phys,effectiveInput(),dt,state.level);
+ if(state.phys.fallen)onFall();else updateUI();
+ draw();
+ return state.phys;
+}
+function updateUI(){
+ var t=state.phys.time,score=scoreFor(t,state.level);
+ $('timeV').textContent=t.toFixed(1)+'s';
+ $('scoreV').textContent=String(score);
+ var b=state.best[state.level.id];
+ $('bestV').textContent=b?(b.time.toFixed(1)+'s · '+b.score):'—';
+ $('windV').textContent=(state.wind>=0?'+':'')+state.wind.toFixed(2);
+ var deg=state.phys.theta*180/Math.PI;
+ var tt=$('tiltText');
+ tt.textContent=deg.toFixed(1)+'°';
+ tt.classList.toggle('danger',Math.abs(state.phys.theta)>0.45);
+ var pct=clamp(50+deg/40*50,0,100);
+ $('tiltNeedle').style.left=pct+'%';
+}
+function draw(){
+ if(!ctx||!cv)return;
+ var W=cv.width,H=cv.height,level=state.level,p=state.phys;
+ ctx.clearRect(0,0,W,H);
+ /* sky dots / clouds */
+ ctx.fillStyle='#ffffff22';
+ for(var i=0;i<14;i++){var cx=(i*173)%W,cy=24+(i*47)%90;ctx.beginPath();ctx.arc(cx,cy,10+(i%3)*5,0,7);ctx.fill();}
+ var pivotX=W/2,pivotY=H*0.62;
+ /* wind arrows */
+ if(Math.abs(state.wind)>0.03){
+  ctx.strokeStyle=state.wind>0?'#facc15':'#7dd3fc';ctx.lineWidth=3;
+  var dir=state.wind>0?1:-1,len=20+Math.abs(state.wind)*55;
+  for(var r=0;r<3;r++){var y=44+r*30,x0=dir>0?30:W-30;
+   ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+dir*len,y);
+   ctx.lineTo(x0+dir*(len-9),y-6);ctx.moveTo(x0+dir*len,y);ctx.lineTo(x0+dir*(len-9),y+6);ctx.stroke();}
+ }
+ /* pivot stand */
+ ctx.fillStyle='#334155';ctx.beginPath();
+ ctx.moveTo(pivotX-46,H-26);ctx.lineTo(pivotX+46,H-26);ctx.lineTo(pivotX,pivotY);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#1e293b';ctx.fillRect(0,H-26,W,26);
+ /* beam */
+ var halfPx=(W*0.42)*(level.beamHalf/1.15);
+ ctx.save();ctx.translate(pivotX,pivotY);ctx.rotate(p.theta);
+ ctx.fillStyle='#b45309';ctx.fillRect(-halfPx,-7,halfPx*2,14);
+ ctx.fillStyle='#f59e0b';ctx.fillRect(-halfPx,-7,halfPx*2,5);
+ ctx.fillStyle='#ef4444';ctx.fillRect(-halfPx,-16,6,16);ctx.fillRect(halfPx-6,-16,6,16);
+ /* ball / character */
+ var bx=clamp(p.x/level.beamHalf,-1.25,1.25)*halfPx,br=26;
+ var by=-7-br+(p.fallen?26:0);
+ var grad=null;
+ try{grad=ctx.createRadialGradient(bx-9,by-9,4,bx,by,br);}catch(e){grad=null;}
+ if(grad){grad.addColorStop(0,'#bae6fd');grad.addColorStop(0.55,'#38bdf8');grad.addColorStop(1,'#0369a1');ctx.fillStyle=grad;}
+ else ctx.fillStyle='#38bdf8';
+ ctx.beginPath();ctx.arc(bx,by,br,0,7);ctx.fill();
+ ctx.fillStyle='#082f49';
+ ctx.beginPath();ctx.arc(bx-8,by-4,3.2,0,7);ctx.arc(bx+8,by-4,3.2,0,7);ctx.fill();
+ ctx.strokeStyle='#082f49';ctx.lineWidth=2.4;ctx.beginPath();
+ if(p.fallen)ctx.arc(bx,by+13,7,Math.PI*1.15,Math.PI*1.85);
+ else ctx.arc(bx,by+4,8,Math.PI*0.15,Math.PI*0.85);
+ ctx.stroke();
+ ctx.restore();
+ /* centre marker */
+ ctx.fillStyle='#e2e8f0';ctx.beginPath();ctx.arc(pivotX,pivotY,7,0,7);ctx.fill();
+}
+/* soft beep, fully null-guarded */
+var audioCtx=null;
+function beep(freq,dur){
+ try{
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return false;
+  if(!audioCtx)audioCtx=new AC();
+  if(audioCtx.resume)audioCtx.resume();
+  var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine';o.frequency.value=freq;
+  g.gain.value=0.08;
+  o.connect(g);g.connect(audioCtx.destination);
+  o.start();o.stop(audioCtx.currentTime+(dur||0.2));
+  return true;
+ }catch(e){return false;}
+}
+
+/* ---------- input: pointer / keys / buttons ---------- */
+function pointerToInput(clientX,rect){
+ if(!rect||!rect.width)return 0;
+ return clamp(((clientX-rect.left)/rect.width-0.5)*2.4,-1,1);
+}
+function onPointer(e){
+ var rect=null;try{rect=cv.getBoundingClientRect();}catch(err){}
+ state.pointerInput=pointerToInput(e.clientX,rect);
+}
+if(cv){
+ cv.addEventListener('pointermove',onPointer);
+ cv.addEventListener('pointerdown',onPointer);
+ cv.addEventListener('pointerleave',function(){state.pointerInput=null;});
+ cv.addEventListener('pointerup',function(){state.pointerInput=null;});
+ cv.addEventListener('touchmove',function(e){if(e.touches&&e.touches[0])onPointer(e.touches[0]);e.preventDefault();},{passive:false});
+}
+var keysDown={};
+function refreshKeys(){
+ state.keyInput=(keysDown.right?1:0)-(keysDown.left?1:0);
+}
+document.addEventListener('keydown',function(e){
+ if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A'){keysDown.left=true;refreshKeys();e.preventDefault();}
+ else if(e.key==='ArrowRight'||e.key==='d'||e.key==='D'){keysDown.right=true;refreshKeys();e.preventDefault();}
+ else if(e.key===' '){e.preventDefault();if(state.status==='playing'||state.status==='paused')pauseGame();else startGame();}
+});
+document.addEventListener('keyup',function(e){
+ if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A'){keysDown.left=false;refreshKeys();}
+ if(e.key==='ArrowRight'||e.key==='d'||e.key==='D'){keysDown.right=false;refreshKeys();}
+});
+function holdButton(id,dir){
+ var el=$(id);if(!el)return;
+ var on=function(e){e.preventDefault();keysDown[dir]=true;refreshKeys();};
+ var off=function(){keysDown[dir]=false;refreshKeys();};
+ el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);
+ el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);
+}
+holdButton('leftBtn','left');holdButton('rightBtn','right');
+
+/* ---------- gyroscope (null-guarded, iOS permission) ---------- */
+function handleOrientation(ev){
+ if(!ev||ev.gamma==null||isNaN(ev.gamma)){
+  $('gyroMsg').textContent='⚠️ 讀不到陀螺儀資料（gamma 為空），已改用滑鼠／觸控／鍵盤操作。';
+  return null;
+ }
+ state.lastGamma=ev.gamma;
+ state.gyroInput=clamp((ev.gamma-state.calibration)/28,-1,1);
+ return state.gyroInput;
+}
+function calibrate(gamma){
+ var g=(gamma==null?state.lastGamma:gamma);
+ if(g==null||isNaN(g)){
+  $('gyroMsg').textContent='⚠️ 尚無陀螺儀讀數可校正，請先啟用陀螺儀並稍微傾斜手機。';
+  return null;
+ }
+ state.calibration=g;
+ if(state.lastGamma!=null)handleOrientation({gamma:state.lastGamma});
+ $('gyroMsg').textContent='✅ 已校正：目前姿勢（gamma '+g.toFixed(1)+'°）設為水平。';
+ return state.calibration;
+}
+function enableGyroListener(){
+ window.addEventListener('deviceorientation',handleOrientation);
+ state.gyroOn=true;
+ $('gyroMsg').textContent='✅ 陀螺儀已啟用：左右傾斜手機來平衡。覺得偏了就按「校正」。';
+ return true;
+}
+function requestGyro(){
+ var DOE=window.DeviceOrientationEvent;
+ if(!DOE){
+  $('gyroMsg').textContent='⚠️ 此裝置／瀏覽器不支援陀螺儀（DeviceOrientation），請改用滑鼠、觸控拖曳或方向鍵。';
+  return Promise.resolve(false);
+ }
+ if(typeof DOE.requestPermission==='function'){
+  return DOE.requestPermission().then(function(res){
+   if(res==='granted')return enableGyroListener();
+   $('gyroMsg').textContent='⚠️ 陀螺儀授權被拒絕，請改用滑鼠、觸控拖曳或方向鍵，或在瀏覽器設定中允許動作感測。';
+   return false;
+  }).catch(function(){
+   $('gyroMsg').textContent='⚠️ 陀螺儀授權失敗，請改用滑鼠、觸控拖曳或方向鍵。';
+   return false;
+  });
+ }
+ return Promise.resolve(enableGyroListener());
+}
+
+/* ---------- build UI ---------- */
+var levelsEl=$('levels');
+LEVELS.forEach(function(lv){
+ var b=document.createElement('button');
+ b.className='level'+(lv.id===state.level.id?' on':'');
+ b.setAttribute('data-id',lv.id);
+ b.innerHTML='<b>'+lv.name+'</b><small>'+lv.desc+' · 分數 ×'+lv.multiplier+'</small>';
+ b.addEventListener('click',function(){setLevel(lv.id);$('overlay').hidden=false;
+  $('overlayTitle').textContent='準備好了嗎？';$('startBtn').textContent='▶ 開始遊戲';});
+ levelsEl.appendChild(b);
+});
+$('startBtn').addEventListener('click',startGame);
+$('restartBtn').addEventListener('click',startGame);
+$('pauseBtn').addEventListener('click',pauseGame);
+$('gyroBtn').addEventListener('click',function(){requestGyro();});
+$('calBtn').addEventListener('click',function(){calibrate();});
+
+/* ---------- main loop (guarded) ---------- */
+var lastTs=null;
+function frame(ts){
+ if(lastTs!=null&&state.status==='playing'){
+  var dt=clamp((ts-lastTs)/1000,0,0.05);
+  if(dt>0)tick(dt);
+ }
+ lastTs=ts;
+ if(window.requestAnimationFrame)window.requestAnimationFrame(frame);
+}
+if(window.requestAnimationFrame)window.requestAnimationFrame(frame);
+updateUI();draw();
+
+window.__app={
+ LEVELS:LEVELS,FALL_TILT:FALL_TILT,clamp:clamp,
+ windAt:windAt,createState:createState,stepPhysics:stepPhysics,scoreFor:scoreFor,
+ levelById:levelById,loadBest:loadBest,saveBest:saveBest,
+ state:state,effectiveInput:effectiveInput,pointerToInput:pointerToInput,
+ setLevel:setLevel,startGame:startGame,pauseGame:pauseGame,reset:reset,tick:tick,
+ handleOrientation:handleOrientation,calibrate:calibrate,requestGyro:requestGyro,beep:beep
+};
+})();
+</script></body></html>
